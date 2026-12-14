@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales Manager</title>
+<style>
+:root{--ink:#17202e;--mut:#6b7686;--line:#e1e6ee;--bg:#eef1f6;--pri:#1f3a68;--acc:#2f6fed;--pri2:#eaf0fb;--red:#c0392b}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+nav{display:flex;align-items:center;gap:2px;background:var(--pri);padding:0 18px;position:sticky;top:0;z-index:5;flex-wrap:wrap;box-shadow:0 2px 6px rgba(20,40,80,.25)}
+nav b{color:#fff;font-size:17px;padding:14px 22px 14px 0}
+nav a{color:#c9d6ee;padding:14px 13px 11px;cursor:pointer;border-bottom:3px solid transparent}nav a:hover{color:#fff}nav a.on{color:#fff;border-color:#6ea0ff;font-weight:600}
+main{padding:18px;max-width:1200px;margin:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(20,40,80,.07)}
+h2{margin:0 0 12px;font-size:17px;color:var(--pri)}h3{margin:16px 0 6px;font-size:14px;color:var(--pri)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--mut);gap:4px}
+input,select,button{font:inherit;padding:7px 10px;border:1px solid #cdd5e1;border-radius:6px;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:var(--acc)}
+.srch{width:100%;max-width:320px;margin-bottom:10px}
+button{cursor:pointer;background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}button:hover{filter:brightness(.93)}
+button.g{background:#fff;color:var(--acc)}button.d{background:#fff;color:var(--red);border-color:#e3b3ad}
+button.s{padding:3px 10px;font-size:12px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left}
+th{background:var(--pri2);color:var(--pri);font-weight:600;font-size:12px}td.r,th.r{text-align:right}
+tbody tr:hover{background:#f8faff}tfoot td{font-weight:700;background:#f4f6fa}
+td input{width:100%}.q{width:70px}
+.tot{font-size:16px;font-weight:700;color:var(--pri)}.red{color:var(--red)}
+.inv{background:#fff;padding:22px;border:1px solid #b8c2d3;border-radius:6px;margin-bottom:16px;page-break-after:always}
+.ih{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--pri);padding-bottom:8px}
+.bn{font-size:24px;font-weight:700;color:var(--pri)}.dt{color:var(--mut)}.ino{text-align:right;font-size:20px;font-weight:700}
+.band{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--pri);color:#fff;padding:8px 12px;margin:10px 0;border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.m{display:flex;justify-content:space-between;flex-wrap:wrap;margin:6px 0 10px}
+#pa{display:none}
+@media print{#app{display:none}#pa{display:block}.inv{border:0;padding:6px}body{background:#fff}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body>
+<div id="app"><nav id="nav"></nav><main id="m"></main></div><div id="pa"></div>
+<script>
+const K='salesapp_v1';
+let db=JSON.parse(localStorage.getItem(K)||'null')||{name:'My Distribution',dist:[],bookers:[],shops:[],products:[],orders:[],seq:1};
+db.routes=db.routes||[];db.stock=db.stock||[];
+const save=()=>localStorage.setItem(K,JSON.stringify(db));
+const $=s=>document.querySelector(s),today=()=>new Date().toISOString().slice(0,10);
+const n=x=>Math.round(+x||0).toLocaleString('en-PK'),uid=()=>db.seq++;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const by=(a,id)=>a.find(x=>x.id==id)||{};
+const opt=(a,sel,ph)=>(ph!=null?`<option value="">${ph}</option>`:'')+a.map(x=>`<option value="${x.id}" ${x.id==sel?'selected':''}>${esc(x.name)}</option>`).join('');
+const tabs=[['order','Orders & Returns'],['shops','Shops'],['routes','Routes'],['products','Products'],['stock','Stock'],['bookers','Bookers'],['dist','Distributions'],['reports','Reports'],['data','Settings & Backup']];
+let tab='order',ed={},cur=null,R={from:today(),to:today(),route:'',booker:'',shop:'',kind:'date'};
+function go(t){tab=t;nav();draw()}
+function nav(){$('#nav').innerHTML='<b>Sales Manager</b>'+tabs.map(t=>`<a class="${t[0]==tab?'on':''}" onclick="go('${t[0]}')">${t[1]}</a>`).join('')}
+function draw(){({order:pOrder,shops:()=>crud('shops','Shops',[['name','Shop name'],['area','Area'],['phone','Phone'],['route','Route','route']]),
+stock:pStock,
+routes:()=>crud('routes','Routes',[['name','Route name']]),
+products:()=>crud('products','Products',[['name','Product name'],['price','Price per piece','number'],['box','Pieces per box','number'],['ctn','Pieces per carton','number']]),
+bookers:()=>crud('bookers','Order bookers',[['name','Booker name']]),dist:()=>crud('dist','Distribution names',[['name','Distribution name']]),
+reports:pReports,data:pData})[tab]()}
+/* ---------- generic master lists ---------- */
+function crud(key,title,f){
+ const e=by(db[key],ed[key]);
+ $('#m').innerHTML=`<div class="card"><h2>${title}</h2><div class="row">${f.map(x=>`${fld(x,e)}`).join('')}
+ <button onclick="cSave('${key}')">${e.id?'Update':'Add'}</button>${e.id?`<button class="g" onclick="ed['${key}']=0;draw()">Cancel</button>`:''}</div></div>
+ <div class="card"><input class="srch" placeholder="Search..." oninput="srch(this.value)"><table id="lst"><thead><tr>${f.map(x=>`<th>${x[1]}</th>`).join('')}<th></th></tr></thead><tbody>
+ ${db[key].map(r=>`<tr>${f.map(x=>`<td>${x[2]=='route'?esc(by(db.routes,r[x[0]]).name||''):esc(r[x[0]]??'')}</td>`).join('')}<td class="r"><button class="s g" onclick="ed['${key}']=${r.id};draw()">Edit</button> <button class="s d" onclick="cDel('${key}',${r.id})">Delete</button></td></tr>`).join('')||`<tr><td colspan="9">Nothing added yet.</td></tr>`}</tbody></table></div>`}
+function cSave(key){
+ const o={};let ok=true;
+ document.querySelectorAll('[id^=f_]').forEach(i=>{const k=i.id.slice(2);o[k]=i.type=='number'?+i.value||0:i.value.trim();if(k=='name'&&!o[k])ok=false});
+ if(!ok)return alert('Name is required.');
+ if(key=='products'){o.box=o.box||1;o.ctn=o.ctn||1}
+ const e=by(db[key],ed[key]);if(e.id)Object.assign(e,o);else db[key].push({id:uid(),...o});
+ ed[key]=0;save();draw()}
+function cDel(key,id){if(confirm('Delete this entry? Old invoices keep their names.')){db[key]=db[key].filter(x=>x.id!=id);save();draw()}}
+/* ---------- orders ---------- */
+const qty=(l,p)=>(+l.c||0)*p.ctn+(+l.b||0)*p.box+(+l.p||0);
+const bal=(shop,before)=>db.orders.filter(o=>o.shop==shop&&o.id<before).reduce((s,o)=>s+o.total-o.recv,0);
+const brk=(q,ctn,box)=>{const sg=q<0?'-':'';q=Math.abs(q);let c=0,b=0;if(ctn>1){c=Math.floor(q/ctn);q-=c*ctn}if(box>1){b=Math.floor(q/box);q-=b*box}return`${sg}${c} ctn, ${b} box, ${q} pcs`};
+function newOrder(){cur={id:0,kind:'sale',route:'',q:'',ref:'',date:today(),booker:'',dist:db.dist[0]?.id||'',shop:'',type:'debit',recv:0,lines:[{pid:'',c:0,b:0,p:0,rate:0}]}}
+function pOrder(){
+ if(!cur)newOrder();
+ const o=cur;
+ $('#m').innerHTML=`<div class="card"><h2>${o.id?'Edit #'+dn(o):'New '+(o.kind=='return'?'return':'order')}</h2>
+ <div class="row"><label>Document<select onchange="cur.kind=this.value;pOrder()"><option value="sale">Sale invoice</option><option value="return" ${o.kind=='return'?'selected':''}>Return</option></select></label><label>Date<input type="date" value="${o.date}" onchange="cur.date=this.value"></label>
+ <label>Distribution<select onchange="cur.dist=this.value">${opt(db.dist,o.dist,'-')}</select></label>
+ <label>Order booker<select onchange="cur.booker=this.value">${opt(db.bookers,o.booker,'Select')}</select></label>
+ <label>Route<select onchange="cur.route=this.value;shopRef()">${opt(db.routes,o.route,'All routes')}</select></label><label>Search shop<input placeholder="Type shop name" value="${esc(o.q)}" oninput="cur.q=this.value;shopRef()"></label><label>Shop<select id="shopSel" onchange="pickShop(this.value)">${shopOpts()}</select></label>${o.kind=='return'?`<label>Against invoice #<input class="q" type="number" value="${o.ref}" oninput="cur.ref=this.value"></label>`:''}
+ <label>Type<select onchange="cur.type=this.value;pOrder()"><option value="debit" ${o.type=='debit'?'selected':''}>Debit (cash paid)</option><option value="credit" ${o.type=='credit'?'selected':''}>Credit (pay later)</option></select></label>
+ ${o.type=='credit'?`<label>${o.kind=='return'?'Refunded now':'Received now'}<input type="number" class="q" value="${o.recv}" oninput="cur.recv=+this.value;upd()"></label>`:''}</div>
+ <h3>Items</h3><table><thead><tr><th>Product</th><th>Carton</th><th>Box</th><th>Pieces</th><th>Rate/pc</th><th class="r">Total pcs</th><th class="r">Amount</th><th></th></tr></thead><tbody>
+ ${o.lines.map((l,i)=>`<tr><td><select onchange="setP(${i},this.value)">${opt(db.products,l.pid,'Select')}</select></td>
+ ${['c','b','p'].map(k=>`<td><input class="q" type="number" min="0" value="${l[k]||''}" oninput="setL(${i},'${k}',this.value)"></td>`).join('')}
+ <td><input class="q" type="number" value="${l.rate}" oninput="setL(${i},'rate',this.value)"></td><td class="r" id="lq${i}"></td><td class="r" id="la${i}"></td>
+ <td><button class="s d" onclick="cur.lines.splice(${i},1);pOrder()">x</button></td></tr>`).join('')}</tbody></table>
+ <div class="row" style="margin-top:8px"><button class="g" onclick="cur.lines.push({pid:'',c:0,b:0,p:0,rate:0});pOrder()">+ Add item</button></div>
+ <div style="margin-top:10px" id="sum"></div>
+ <div class="row" style="margin-top:10px"><button onclick="saveOrder()">Save invoice</button><button class="g" onclick="newOrder();pOrder()">Clear</button></div></div>
+ <div class="card"><h2>Recent invoices</h2><table><thead><tr><th>#</th><th>Date</th><th>Shop</th><th>Booker</th><th>Type</th><th class="r">Total</th><th class="r">Received</th><th></th></tr></thead><tbody>
+ ${db.orders.slice(-40).reverse().map(x=>`<tr><td>${dn(x)}</td><td>${x.date}</td><td>${esc(x.shopName)}</td><td>${esc(x.bookerName)}</td><td>${x.type}${x.kind=='return'?' (return)':''}</td><td class="r">${n(x.total)}</td><td class="r">${n(x.recv)}</td>
+ <td class="r"><button class="s g" onclick="printInv(${x.id})">Print</button> <button class="s g" onclick="editOrder(${x.id})">Edit</button> <button class="s d" onclick="delOrder(${x.id})">Delete</button></td></tr>`).join('')||'<tr><td colspan="8">No invoices yet.</td></tr>'}</tbody></table></div>`;
+ upd()}
+function setP(i,v){const p=by(db.products,v);cur.lines[i].pid=v;cur.lines[i].rate=p.price||0;pOrder()}
+function setL(i,k,v){cur.lines[i][k]=+v;upd()}
+function calc(){let t=0;cur.lines.forEach((l,i)=>{const p=by(db.products,l.pid);l.q=p.id?qty(l,p):0;l.a=l.q*l.rate;t+=l.a});return t}
+function upd(){const t=calc();cur.lines.forEach((l,i)=>{const a=$('#lq'+i);if(a){a.textContent=l.q;$('#la'+i).textContent=n(l.a)}});
+ const sg=cur.kind=='return'?-1:1,prev=cur.shop?bal(cur.shop,cur.id||Infinity):0,rc=cur.type=='debit'?sg*t:sg*cur.recv;
+ $('#sum').innerHTML=`<span class="tot">${sg<0?'Return total: -':'Total: '}${n(t)}</span> &nbsp; Previous balance: <b>${n(prev)}</b> &nbsp; Received: <b>${n(rc)}</b> &nbsp; New balance: <b class="${prev+sg*t-rc>0?'red':''}">${n(prev+sg*t-rc)}</b>`}
+function saveOrder(){
+ const sg=cur.kind=='return'?-1:1,sh=by(db.shops,cur.shop),rt=by(db.routes,sh.route||cur.route),t=calc(),lines=cur.lines.filter(l=>l.pid&&l.q>0);
+ if(!cur.shop)return alert('Select a shop.');if(!cur.booker)return alert('Select an order booker.');if(!lines.length)return alert('Add at least one item with quantity.');
+ if(sg>0){const bad=lines.map(l=>{const a=stockOf(l.pid,cur.id);return l.q>a?`${by(db.products,l.pid).name}: stock ${a} pcs, order ${l.q} pcs`:''}).filter(Boolean);if(bad.length&&!confirm('Not enough stock:\n'+bad.join('\n')+'\nSave anyway?'))return}
+ const o={id:cur.id||uid(),date:cur.date,booker:cur.booker,bookerName:by(db.bookers,cur.booker).name,dist:cur.dist,distName:by(db.dist,cur.dist).name||db.name,
+ shop:cur.shop,shopName:by(db.shops,cur.shop).name,type:cur.type,kind:cur.kind,ref:cur.ref,route:rt.id||'',routeName:rt.name||'',total:sg*t,recv:cur.type=='debit'?sg*t:sg*(+cur.recv||0),
+ lines:lines.map(l=>{const p=by(db.products,l.pid);return{pid:p.id,name:p.name,ctn:p.ctn,box:p.box,c:+l.c||0,b:+l.b||0,p:+l.p||0,qty:sg*l.q,rate:l.rate,amt:sg*l.a}})};
+ if(cur.id)db.orders[db.orders.findIndex(x=>x.id==cur.id)]=o;else db.orders.push(o);
+ save();newOrder();pOrder();printInv(o.id,true)}
+function editOrder(id){const o=by(db.orders,id);cur={id:o.id,date:o.date,booker:o.booker,dist:o.dist,shop:o.shop,type:o.type,recv:Math.abs(o.recv),kind:o.kind||'sale',ref:o.ref||'',route:o.route||'',q:'',lines:o.lines.map(l=>({pid:l.pid,c:l.c,b:l.b,p:l.p,rate:l.rate}))};pOrder();scrollTo(0,0)}
+function delOrder(id){if(confirm('Delete invoice #'+id+'?')){db.orders=db.orders.filter(x=>x.id!=id);save();pOrder()}}
+/* ---------- invoice & printing ---------- */
+const dn=o=>(o.kind=='return'?'R-':'')+o.id,A=Math.abs;
+function invHtml(o){
+ const prev=bal(o.shop,o.id),cb=prev+o.total-o.recv,rt=o.kind=='return';
+ return`<div class="inv"><div class="ih"><div><div class="bn">${esc(o.distName)}</div><div class="dt">${rt?'Return note':'Sales invoice'}</div></div><div class="ino">#${dn(o)}<br><small>${o.date}</small></div></div>
+ <div class="band"><span>Route: <b>${esc(o.routeName||'-')}</b></span><span>Order booker: <b>${esc(o.bookerName)}</b></span><span>${o.type=='debit'?'Debit (cash)':'Credit'}</span></div>
+ <div class="m"><span>Shop: <b>${esc(o.shopName)}</b></span>${rt&&o.ref?`<span>Against invoice #${o.ref}</span>`:''}</div>
+ <table><thead><tr><th>Product</th><th class="r">Ctn</th><th class="r">Box</th><th class="r">Pcs</th><th class="r">Total pcs</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>
+ ${o.lines.map(l=>`<tr><td>${esc(l.name)}</td><td class="r">${l.c}</td><td class="r">${l.b}</td><td class="r">${l.p}</td><td class="r">${A(l.qty)}</td><td class="r">${n(l.rate)}</td><td class="r">${n(A(l.amt))}</td></tr>`).join('')}</tbody>
+ <tfoot><tr><td colspan="6" class="r">${rt?'Return total':'Invoice total'}</td><td class="r">${n(A(o.total))}</td></tr></tfoot></table>
+ <table style="width:50%;margin-left:auto;margin-top:12px"><tr><td>Previous balance</td><td class="r">${n(prev)}</td></tr><tr><td>${rt?'Return (credit note)':'Invoice total'}</td><td class="r">${n(o.total)}</td></tr>
+ <tr><td>${rt?'Refund adjusted':'Received'}</td><td class="r">${n(o.recv)}</td></tr><tr><td><b>Current balance</b></td><td class="r"><b>${n(cb)}</b></td></tr></table></div>`}
+function pr(h){$('#pa').innerHTML=h;setTimeout(()=>print(),50)}
+function printInv(id){pr(invHtml(by(db.orders,id)))}
+/* ---------- reports ---------- */
+function pReports(){
+ const K=[['date','Date-wise sales'],['route','Route-wise sales'],['booker','Booker-wise sales'],['product','Product-wise sales'],['cd','Credit / Debit sales'],['shop','Shop balances'],['load','Booker load form'],['inv','Print invoices (date range)'],['ret_inv','Returns - invoice-wise'],['ret_prod','Returns - product-wise'],['ret_shop','Returns - shop-wise']];
+ $('#m').innerHTML=`<div class="card"><h2>Reports</h2><div class="row">
+ <label>From<input type="date" id="rf" value="${R.from}"></label><label>To<input type="date" id="rt" value="${R.to}"></label>
+ <label>Booker<select id="rb">${opt(db.bookers,R.booker,'All')}</select></label><label>Route<select id="rr">${opt(db.routes,R.route,'All')}</select></label><label>Shop<select id="rs">${opt(db.shops,R.shop,'All')}</select></label>
+ <label>Report<select id="rk">${K.map(k=>`<option value="${k[0]}" ${k[0]==R.kind?'selected':''}>${k[1]}</option>`).join('')}</select></label>
+ <button onclick="runR()">Show</button><button class="g" onclick="pr($('#rep').innerHTML)">Print</button></div></div><div class="card" id="rep"></div>`;runR()}
+const tbl=(h,rows,foot)=>`<table><thead><tr>${h.map((x,i)=>`<th class="${i>0&&x[0]=='#'?'r':''}">${x.replace(/^#/,'')}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${h[i][0]=='#'?'r':''}">${c}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="9">No data for these filters.</td></tr>'}</tbody>${foot?`<tfoot><tr>${foot.map((c,i)=>`<td class="${h[i][0]=='#'?'r':''}">${c}</td>`).join('')}</tr></tfoot>`:''}</table>`;
+function grp(a,f){const m={};a.forEach(x=>(m[f(x)]=m[f(x)]||[]).push(x));return Object.entries(m)}
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+function runR(){
+ R={route:$('#rr').value,from:$('#rf').value,to:$('#rt').value,booker:$('#rb').value,shop:$('#rs').value,kind:$('#rk').value};
+ const o=db.orders.filter(x=>x.date>=R.from&&x.date<=R.to&&(!R.booker||x.booker==R.booker)&&(!R.shop||x.shop==R.shop)&&(!R.route||x.route==R.route)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id-b.id);
+ const head=`<h2>${$('#rk').selectedOptions[0].text}</h2><div style="margin-bottom:8px">${R.from} to ${R.to}${R.booker?' | Booker: '+esc(by(db.bookers,R.booker).name):''}${R.shop?' | Shop: '+esc(by(db.shops,R.shop).name):''}</div>`;
+ const sales=(g)=>{const rows=grp(o,g).map(([k,a])=>[esc(k),a.length,n(sum(a,x=>x.total)),n(sum(a.filter(x=>x.type=='debit'),x=>x.total)),n(sum(a.filter(x=>x.type=='credit'),x=>x.total)),n(sum(a,x=>x.recv))]);
+  return tbl(['Name','#Invoices','#Total sales','#Debit (cash)','#Credit','#Received'],rows,['Total',o.length,n(sum(o,x=>x.total)),n(sum(o.filter(x=>x.type=='debit'),x=>x.total)),n(sum(o.filter(x=>x.type=='credit'),x=>x.total)),n(sum(o,x=>x.recv))])};
+ let h=head;
+ if(R.kind=='date')h+=sales(x=>x.date);
+ if(R.kind=='booker')h+=sales(x=>x.bookerName);
+ if(R.kind=='route')h+=sales(x=>x.routeName||'-');
+ if(R.kind=='product'){const L=o.flatMap(x=>x.lines);const rows=grp(L,l=>l.name).map(([k,a])=>[esc(k),brk(sum(a,l=>l.qty),a[0].ctn,a[0].box),sum(a,l=>l.qty),n(sum(a,l=>l.amt))]);
+  h+=tbl(['Product','Quantity','#Total pcs','#Amount'],rows,['Total','',sum(L,l=>l.qty),n(sum(L,l=>l.amt))])}
+ if(R.kind=='cd')h+=tbl(['#Inv','Date','Shop','Booker','Type','#Total','#Received','#Due'],o.map(x=>[dn(x),x.date,esc(x.shopName),esc(x.bookerName),x.type,n(x.total),n(x.recv),n(x.total-x.recv)]),['','','','','Total',n(sum(o,x=>x.total)),n(sum(o,x=>x.recv)),n(sum(o,x=>x.total-x.recv))]);
+ if(R.kind=='shop'){const all=db.orders.filter(x=>!R.shop||x.shop==R.shop);const rows=grp(all,x=>x.shopName).map(([k,a])=>[esc(k),n(sum(a,x=>x.total)),n(sum(a,x=>x.recv)),n(sum(a,x=>x.total-x.recv))]);
+  h=`<h2>Shop balances (all dates)</h2>`+tbl(['Shop','#Total billed','#Received','#Balance'],rows,['Total',n(sum(all,x=>x.total)),n(sum(all,x=>x.recv)),n(sum(all,x=>x.total-x.recv))])}
+ if(R.kind=='load')h+=grp(o.filter(x=>x.kind!='return'),x=>x.bookerName).map(([k,a])=>{const L=a.flatMap(x=>x.lines);
+  return`<h3>Booker: ${esc(k)} &nbsp; (${a.length} invoices, ${new Set(a.map(x=>x.shop)).size} shops)</h3>`+tbl(['Product','#Carton / Box / Pieces','#Total pcs','#Amount'],grp(L,l=>l.name).map(([p,b])=>[esc(p),brk(sum(b,l=>l.qty),b[0].ctn,b[0].box),sum(b,l=>l.qty),n(sum(b,l=>l.amt))]),['Total','',sum(L,l=>l.qty),n(sum(L,l=>l.amt))])}).join('')||'<p>No data.</p>';
+ const rr=o.filter(x=>x.kind=='return');
+ if(R.kind=='ret_inv')h+=tbl(['Return','Date','Shop','Route','Booker','Against inv','#Amount'],rr.map(x=>[dn(x),x.date,esc(x.shopName),esc(x.routeName||''),esc(x.bookerName),x.ref||'-',n(-x.total)]),['','','','','','Total',n(-sum(rr,x=>x.total))]);
+ if(R.kind=='ret_prod'){const L=rr.flatMap(x=>x.lines);h+=tbl(['Product','Quantity','#Pcs','#Amount'],grp(L,l=>l.name).map(([k,a])=>[esc(k),brk(-sum(a,l=>l.qty),a[0].ctn,a[0].box),-sum(a,l=>l.qty),n(-sum(a,l=>l.amt))]),['Total','',-sum(L,l=>l.qty),n(-sum(L,l=>l.amt))])}
+ if(R.kind=='ret_shop')h+=tbl(['Shop','#Returns','#Amount'],grp(rr,x=>x.shopName).map(([k,a])=>[esc(k),a.length,n(-sum(a,x=>x.total))]),['Total',rr.length,n(-sum(rr,x=>x.total))]);
+ if(R.kind=='inv')h=o.map(invHtml).join('')||'<p>No invoices in this range.</p>';
+ $('#rep').innerHTML=h}
+/* ---------- settings & backup ---------- */
+function pData(){$('#m').innerHTML=`<div class="card"><h2>Business name (shown on invoice if no distribution is selected)</h2><div class="row"><input id="bn" value="${esc(db.name)}" style="width:300px"><button onclick="db.name=$('#bn').value;save();alert('Saved')">Save</button></div></div>
+ <div class="card"><h2>Backup</h2><p>Data is stored in this browser on this laptop. Download a backup regularly, especially before clearing browser data.</p>
+ <div class="row"><button onclick="exp()">Download backup</button><label>Restore from backup<input type="file" accept=".json" onchange="imp(this.files[0])"></label></div></div>`}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='sales-backup-'+today()+'.json';a.click()}
+function imp(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.orders)throw 0;if(confirm('Replace all current data with this backup?')){db=d;save();location.reload()}}catch(e){alert('Not a valid backup file.')}};r.readAsText(f)}
+const fld=(x,e)=>x[2]=='route'?`<label>${x[1]}<select id="f_${x[0]}">${opt(db.routes,e[x[0]],'None')}</select></label>`:`<label>${x[1]}<input id="f_${x[0]}" type="${x[2]||'text'}" value="${esc(e[x[0]]??'')}"></label>`;
+function srch(v){v=v.toLowerCase();document.querySelectorAll('#lst tbody tr').forEach(r=>r.style.display=r.textContent.toLowerCase().includes(v)?'':'none')}
+function shopOpts(){const q=(cur.q||'').toLowerCase();return opt(db.shops.filter(s=>(!cur.route||s.route==cur.route)&&s.name.toLowerCase().includes(q)),cur.shop,'Select')}
+function shopRef(){$('#shopSel').innerHTML=shopOpts()}
+function pickShop(v){cur.shop=v;upd()}
+/* ---------- stock ---------- */
+function mv(pid,from,to,excl){let inn=0,adj=0,sold=0,ret=0;
+ db.stock.filter(x=>x.pid==pid&&x.date>=from&&x.date<=to).forEach(x=>x.kind=='in'?inn+=x.qty:adj+=x.qty);
+ db.orders.filter(o=>o.id!=excl&&o.date>=from&&o.date<=to).forEach(o=>o.lines.forEach(l=>{if(l.pid==pid){if(o.kind=='return')ret-=l.qty;else sold+=l.qty}}));
+ return{inn,adj,sold,ret,net:inn-adj-sold+ret}}
+const stockOf=(pid,excl)=>mv(pid,'0000','9999',excl).net;
+const prevDay=d=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
+let SR={from:today().slice(0,8)+'01',to:today()};
+function pStock(){
+ const P=db.products;
+ $('#m').innerHTML=`<div class="card"><h2>Add stock / adjustment</h2><div class="row">
+ <label>Date<input type="date" id="sd" value="${today()}"></label>
+ <label>Type<select id="sk"><option value="in">Stock in (received)</option><option value="adj">Stock out (damage / expired / lost)</option></select></label>
+ <label>Product<select id="sp">${opt(P,'','Select')}</select></label>
+ <label>Carton<input class="q" type="number" min="0" id="sc"></label><label>Box<input class="q" type="number" min="0" id="sb"></label><label>Pieces<input class="q" type="number" min="0" id="spc"></label>
+ <label>Note / supplier<input id="sn"></label><button onclick="addStock()">Add</button></div></div>
+ <div class="card"><h2>Current stock</h2><input class="srch" placeholder="Search product..." oninput="srch(this.value)"><table id="lst"><thead><tr><th>Product</th><th>In stock</th><th class="r">Total pcs</th><th class="r">Value</th></tr></thead><tbody>
+ ${P.map(p=>{const a=stockOf(p.id,0);return`<tr><td>${esc(p.name)}</td><td class="${a<0?'red':''}">${brk(a,p.ctn,p.box)}</td><td class="r ${a<0?'red':''}">${a}</td><td class="r">${n(a*p.price)}</td></tr>`}).join('')||'<tr><td colspan="4">Add products first.</td></tr>'}</tbody></table></div>
+ <div class="card"><h2>Stock movement: received, sold, balance</h2><div class="row"><label>From<input type="date" id="mf" value="${SR.from}"></label><label>To<input type="date" id="mt" value="${SR.to}"></label><button onclick="runMv()">Show</button><button class="g" onclick="pr($('#mvr').innerHTML)">Print</button></div><div id="mvr" style="margin-top:10px"></div></div>
+ <div class="card"><h2>Stock entries</h2><table><thead><tr><th>Date</th><th>Product</th><th>Type</th><th>Quantity</th><th>Note</th><th></th></tr></thead><tbody>
+ ${db.stock.slice(-50).reverse().map(x=>{const p=by(P,x.pid);return`<tr><td>${x.date}</td><td>${esc(x.name)}</td><td>${x.kind=='in'?'Stock in':'Stock out (adjust)'}</td><td>${brk(x.qty,p.ctn||1,p.box||1)}</td><td>${esc(x.note)}</td><td class="r"><button class="s d" onclick="delStock(${x.id})">Delete</button></td></tr>`}).join('')||'<tr><td colspan="6">No stock entries yet.</td></tr>'}</tbody></table></div>`;
+ runMv()}
+function runMv(){
+ SR={from:$('#mf').value,to:$('#mt').value};const pd=prevDay(SR.from);
+ const rows=db.products.map(p=>{const op=mv(p.id,'0000',pd).net,m=mv(p.id,SR.from,SR.to),cl=op+m.net;return[esc(p.name),op,m.inn,m.sold,m.ret,m.adj,cl,brk(cl,p.ctn,p.box),[op,m.inn,m.sold,m.ret,m.adj,cl]]});
+ const T=i=>sum(rows,r=>r[8][i]);
+ $('#mvr').innerHTML=`<h3>Stock movement ${SR.from} to ${SR.to} (pieces)</h3>`+tbl(['Product','#Opening','#Received','#Sold','#Returned','#Adjusted out','#Closing','Closing (ctn/box/pcs)'],rows.map(r=>r.slice(0,8)),['Total',T(0),T(1),T(2),T(3),T(4),T(5),''])}
+function addStock(){
+ const pid=$('#sp').value,p=by(db.products,pid),q=(+$('#sc').value||0)*p.ctn+(+$('#sb').value||0)*p.box+(+$('#spc').value||0);
+ if(!p.id)return alert('Select a product.');if(q<=0)return alert('Enter a quantity.');
+ db.stock.push({id:uid(),date:$('#sd').value,pid:p.id,name:p.name,kind:$('#sk').value,qty:q,note:$('#sn').value.trim()});save();pStock()}
+function delStock(id){if(confirm('Delete this stock entry?')){db.stock=db.stock.filter(x=>x.id!=id);save();pStock()}}
+nav();draw();
+</script></body></html>
